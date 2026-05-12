@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "1.0",
+  "generatedAt": "2026-05-11T12:00:00.000Z",
+  "workspaceRoot": "/example/workspace",
+  "memoryFolderRelative": ".project-memory",
+  "instructionsForAgents": "See IMPLEMENTATION_PLAN in repo for full text; real INDEX is generated per workspace.",
+  "readOrder": [
+    "INDEX.json",
+    "architecture.json",
+    "summaries.json",
+    "flows.json",
+    "dependency-graph.json",
+    "modules.json",
+    "ai-context.json"
+  ],
+  "artifacts": [
+    {
+      "name": "INDEX",
+      "relativePath": "INDEX.json",
+      "purpose": "Entry manifest: how to navigate the knowledge base.",
+      "keyFields": ["readOrder", "artifacts", "instructionsForAgents"]
+    }
+  ]
+}

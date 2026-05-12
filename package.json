@@ -1,0 +1,93 @@
+{
+  "name": "context-capsule",
+  "displayName": "Context Capsule — AI Codebase Memory",
+  "description": "Persistent architectural memory: static AST analysis, dependency graphs, flows, and compressed AI context — no cloud AI required.",
+  "version": "0.1.0",
+  "publisher": "hellbound",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hellbound/hellbound.git",
+    "directory": "contextCapsule"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "workspaceContains:**/*.{ts,tsx,js,jsx,mjs,cjs}"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "contextCapsule.generateKnowledgeBase",
+        "title": "Context Capsule: Generate Knowledge Base"
+      },
+      {
+        "command": "contextCapsule.refreshArchitecture",
+        "title": "Context Capsule: Refresh Architecture"
+      },
+      {
+        "command": "contextCapsule.showDependencyGraph",
+        "title": "Context Capsule: Show Dependency Graph"
+      },
+      {
+        "command": "contextCapsule.generateAiContext",
+        "title": "Context Capsule: Generate AI Context"
+      },
+      {
+        "command": "contextCapsule.analyzeCurrentModule",
+        "title": "Context Capsule: Analyze Current Module"
+      }
+    ],
+    "configuration": {
+      "title": "Context Capsule",
+      "properties": {
+        "contextCapsule.memoryFolder": {
+          "type": "string",
+          "default": ".project-memory",
+          "description": "Hidden folder (relative to workspace root) where knowledge artifacts are written."
+        },
+        "contextCapsule.debounceMs": {
+          "type": "number",
+          "default": 750,
+          "description": "Debounce for incremental re-index after file changes."
+        },
+        "contextCapsule.maxFilesPerScan": {
+          "type": "number",
+          "default": 15000,
+          "description": "Safety cap on indexed source files per workspace."
+        },
+        "contextCapsule.useDependencyCruiser": {
+          "type": "boolean",
+          "default": true,
+          "description": "Merge dependency-cruiser module graph with AST import graph when available."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/babel__traverse": "^7.20.6",
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.0",
+    "typescript": "^5.6.3"
+  },
+  "dependencies": {
+    "@babel/parser": "^7.26.2",
+    "@babel/traverse": "^7.25.9",
+    "@dagrejs/graphlib": "^2.2.2",
+    "dependency-cruiser": "^16.9.0",
+    "ts-morph": "^24.0.0"
+  }
+}

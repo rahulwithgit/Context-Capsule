@@ -1,0 +1,53 @@
+{
+  "version": 2,
+  "generatedAt": "2026-05-11T12:00:00.000Z",
+  "workspaceRoot": "/example/workspace",
+  "moduleIdByPath": {
+    "/example/workspace/src/a.ts": "src/a.ts",
+    "/example/workspace/src/b.ts": "src/b.ts"
+  },
+  "nodes": [
+    {
+      "id": "/example/workspace/src/a.ts",
+      "path": "/example/workspace/src/a.ts",
+      "label": "src/a.ts",
+      "kind": "file",
+      "meta": { "moduleId": "src/a.ts" }
+    },
+    {
+      "id": "/example/workspace/src/b.ts",
+      "path": "/example/workspace/src/b.ts",
+      "label": "src/b.ts",
+      "kind": "file",
+      "meta": { "moduleId": "src/b.ts" }
+    }
+  ],
+  "edges": [
+    {
+      "from": "/example/workspace/src/a.ts",
+      "to": "/example/workspace/src/b.ts",
+      "kind": "imports",
+      "meta": { "fromModuleId": "src/a.ts", "toModuleId": "src/b.ts" }
+    }
+  ],
+  "adjacency": {
+    "/example/workspace/src/a.ts": [
+      {
+        "from": "/example/workspace/src/a.ts",
+        "to": "/example/workspace/src/b.ts",
+        "kind": "imports",
+        "meta": { "fromModuleId": "src/a.ts", "toModuleId": "src/b.ts" }
+      }
+    ]
+  },
+  "reverseAdjacency": {
+    "/example/workspace/src/b.ts": [
+      {
+        "from": "/example/workspace/src/a.ts",
+        "to": "/example/workspace/src/b.ts",
+        "kind": "imports",
+        "meta": { "fromModuleId": "src/a.ts", "toModuleId": "src/b.ts" }
+      }
+    ]
+  }
+}

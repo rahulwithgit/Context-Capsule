@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "generatedAt": "2026-05-11T12:00:00.000Z",
+  "workspaceRoot": "/example/workspace",
+  "instructions": "Start with INDEX.json in .project-memory/ for navigation. This file duplicates readOrder and a curated slice.",
+  "readOrder": [
+    "INDEX.json",
+    "architecture.json",
+    "summaries.json",
+    "flows.json",
+    "dependency-graph.json",
+    "modules.json",
+    "ai-context.json"
+  ],
+  "artifactHints": [
+    { "file": ".project-memory/INDEX.json", "purpose": "Entry manifest — read first" }
+  ],
+  "compressed": {
+    "moduleDigest": "h3a9c1f2",
+    "graphDigest": "h91bee00",
+    "flowDigest": "h0044aa11"
+  },
+  "contextBlocks": [
+    {
+      "title": "instructions",
+      "tokenHint": 80,
+      "content": "Use moduleId (POSIX path from repo root) to join flows → modules.json."
+    }
+  ]
+}

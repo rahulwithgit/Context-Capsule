@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "generatedAt": "2026-05-11T12:00:00.000Z",
+  "workspaceRoot": "/example/workspace",
+  "stats": {
+    "fileCount": 42,
+    "edgeCount": 128,
+    "flowCount": 6,
+    "moduleCount": 42
+  },
+  "topLevelFolders": ["src", "apps", "packages", "test"]
+}
