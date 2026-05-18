@@ -9,6 +9,7 @@ import { moduleIdFromWorkspace, normalizeFsPath } from "../utils/paths";
 export function buildFlowsFromRoutesAndGraph(
   files: Record<string, FileAnalysis>,
   graph: DependencyGraphJson,
+  maxFlows: number,
 ): FlowDocument[] {
   const root = graph.workspaceRoot;
   const flows: FlowDocument[] = [];
@@ -76,7 +77,38 @@ export function buildFlowsFromRoutesAndGraph(
       });
     }
   }
-  return flows;
+  return rankAndCapFlows(flows, maxFlows);
+}
+
+/** Prefer Nest routes and paths with `/`; drop low-signal duplicates. */
+function rankAndCapFlows(flows: FlowDocument[], maxFlows: number): FlowDocument[] {
+  const scored = flows.map((f) => ({
+    f,
+    score: flowScore(f),
+  }));
+  scored.sort((a, b) => b.score - a.score);
+  const cap = Math.max(1, maxFlows);
+  return scored.slice(0, cap).map((s) => s.f);
+}
+
+function flowScore(f: FlowDocument): number {
+  let s = 0;
+  if (f.framework === "nest") {
+    s += 50;
+  }
+  if (f.entry.includes("/")) {
+    s += 30;
+  }
+  if (f.flow.length > 2) {
+    s += 10;
+  }
+  if (f.evidence.length) {
+    s += 5;
+  }
+  if (/^GET\s+\w+$/.test(f.entry) && !f.entry.includes("/")) {
+    s -= 40;
+  }
+  return s;
 }
 
 function followImportChain(
@@ -112,7 +144,11 @@ function followImportChain(
         nextFrontier.push(target);
       }
       const extras = graph.edges
-        .filter((e) => normalizeFsPath(e.from) === f && (e.kind === "module" || e.kind === "imports"))
+        .filter(
+          (e) =>
+            normalizeFsPath(e.from) === f &&
+            (e.kind === "module" || e.kind === "imports" || e.kind === "calls"),
+        )
         .map((e) => normalizeFsPath(e.to))
         .filter((t) => /\.(m?tsx?|jsx?|cjs|mjs)$/.test(t));
       for (const t of extras) {

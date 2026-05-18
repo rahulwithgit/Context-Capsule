@@ -1,18 +1,24 @@
 import * as fs from "fs/promises";
+import * as path from "path";
 import * as vscode from "vscode";
 import type {
   CodeSignals,
   DependencyGraphJson,
   FileAnalysis,
   FlowDocument,
+  GraphEdge,
   LanguageParser,
   MemoryEngineOptions,
+  ModuleRecord,
   ProjectMap,
+  ScanOptions,
 } from "../types";
 import { compressForAi } from "../context/aiContextCompressor";
 import { DependencyGraphBuilder } from "../graph/dependencyGraphBuilder";
+import { extractCallEdges } from "../parser/callGraphExtractor";
 import { log } from "../utils/logger";
-import { normalizeFsPath } from "../utils/paths";
+import { matchesScanScope } from "../utils/globFilter";
+import { moduleIdFromWorkspace, normalizeFsPath } from "../utils/paths";
 import { CodebaseScanner } from "../scanner/codebaseScanner";
 import { buildArchitectureSnapshot, buildModuleSummaries } from "../summarizer/knowledgeBaseGenerator";
 import { buildKnowledgeBaseIndex } from "../summarizer/knowledgeIndex";
@@ -36,7 +42,6 @@ function emptySignals(): CodeSignals {
   };
 }
 
-/** Last-resort row so incremental indexing always leaves a stable map entry. */
 function minimalFallbackAnalysis(absPath: string): FileAnalysis {
   return {
     path: normalizeFsPath(absPath),
@@ -49,15 +54,12 @@ function minimalFallbackAnalysis(absPath: string): FileAnalysis {
   };
 }
 
-/**
- * Orchestrates scan → parse → graph → flows → summaries → persistence.
- * Supports incremental updates per file path.
- */
 export class MemoryEngine {
   private readonly scanner: CodebaseScanner;
   private readonly graphBuilder = new DependencyGraphBuilder();
   private projectMap: ProjectMap | null = null;
   private modules: Record<string, FileAnalysis> = {};
+  private moduleRecords: Record<string, ModuleRecord> = {};
   private graph: DependencyGraphJson | null = null;
   private flows: FlowDocument[] = [];
   private indexMutex = Promise.resolve();
@@ -72,6 +74,14 @@ export class MemoryEngine {
     this.scanner = new CodebaseScanner(parser);
   }
 
+  private scanOptions(): ScanOptions {
+    return {
+      maxFiles: this.options.maxFilesPerScan,
+      includeGlobs: this.options.includeGlobs,
+      excludeGlobs: this.options.excludeGlobs,
+    };
+  }
+
   getWorkspaceRoot(): string {
     return normalizeFsPath(this.workspaceRoot);
   }
@@ -84,11 +94,23 @@ export class MemoryEngine {
     return { ...this.modules };
   }
 
+  getModuleRecord(moduleIdOrPath: string): ModuleRecord | undefined {
+    const root = this.getWorkspaceRoot();
+    const asId = moduleIdOrPath.includes(path.sep) || moduleIdOrPath.startsWith("/")
+      ? moduleIdFromWorkspace(root, normalizeFsPath(moduleIdOrPath))
+      : moduleIdOrPath;
+    return this.moduleRecords[asId];
+  }
+
+  getFlows(): FlowDocument[] {
+    return [...this.flows];
+  }
+
   async runFullIndex(progress?: IndexProgress): Promise<void> {
     await this.withMutex(async () => {
       const rootUri = vscode.Uri.file(this.getWorkspaceRoot());
       progress?.report({ message: "Scanning workspace…" });
-      const map = await this.scanner.scan(rootUri, this.options.maxFilesPerScan);
+      const map = await this.scanner.scan(rootUri, this.scanOptions());
       this.projectMap = map;
       this.morph.reset();
       await this.morph.ensureProject(map.root, map.files);
@@ -105,10 +127,16 @@ export class MemoryEngine {
       }
       this.modules = files;
       progress?.report({ message: "Building dependency graph…" });
-      const graph = await this.graphBuilder.build(map.root, files, this.options.useDependencyCruiser);
+      const callEdges = this.collectCallEdges(map);
+      const graph = await this.graphBuilder.build(
+        map.root,
+        files,
+        this.options.useDependencyCruiser,
+        callEdges,
+      );
       this.graph = graph;
       progress?.report({ message: "Detecting flows…" });
-      const flows = await this.parser.detectFlows(files, graph);
+      const flows = await this.parser.detectFlows(files, graph, this.options.maxFlows);
       this.flows = flows;
       await this.persistAll(map.root, files, graph, flows);
       progress?.report({ message: "Knowledge base written." });
@@ -127,12 +155,16 @@ export class MemoryEngine {
         const n = normalizeFsPath(p);
         try {
           await fs.access(n);
+          if (!this.matchesIncrementalScope(n, map.root)) {
+            continue;
+          }
           if (!map.files.includes(n)) {
             map.files.push(n);
           }
           normPaths.push(n);
         } catch {
           delete this.modules[n];
+          delete this.moduleRecords[moduleIdFromWorkspace(map.root, n)];
           map.files = map.files.filter((f) => f !== n);
           this.morph.removeSourceFile(n);
         }
@@ -158,17 +190,48 @@ export class MemoryEngine {
     });
   }
 
+  private matchesIncrementalScope(absolutePath: string, root: string): boolean {
+    return matchesScanScope(
+      absolutePath,
+      root,
+      this.options.includeGlobs,
+      this.options.excludeGlobs,
+    );
+  }
+
+  private collectCallEdges(map: ProjectMap): GraphEdge[] {
+    if (!this.options.enableCallGraph) {
+      return [];
+    }
+    const pathSet = new Set(map.files.map((f) => normalizeFsPath(f)));
+    const all: GraphEdge[] = [];
+    for (const f of map.files) {
+      const sf = this.morph.getSourceFile(f);
+      if (sf) {
+        all.push(...extractCallEdges(sf, pathSet));
+      }
+    }
+    log.info("Call graph edges extracted", { count: all.length });
+    return all;
+  }
+
   private async rebuildGraphAndDownstream(): Promise<void> {
     if (!this.projectMap) {
       return;
     }
+    const callEdges = this.collectCallEdges(this.projectMap);
     const graph = await this.graphBuilder.build(
       this.projectMap.root,
       this.modules,
       this.options.useDependencyCruiser,
+      callEdges,
     );
     this.graph = graph;
-    this.flows = await this.parser.detectFlows(this.modules, graph);
+    this.flows = await this.parser.detectFlows(
+      this.modules,
+      graph,
+      this.options.maxFlows,
+    );
   }
 
   private async persistAll(
@@ -179,7 +242,7 @@ export class MemoryEngine {
   ): Promise<void> {
     await this.storage.ensureWorkspaceReady(root);
     const summaries = buildModuleSummaries(root, files, graph);
-    const moduleRecords = buildModuleRecords(root, files, summaries);
+    this.moduleRecords = buildModuleRecords(root, files, summaries);
     const arch = buildArchitectureSnapshot(root, files, graph, flows);
     await this.storage.writeArchitecture(arch);
     await this.storage.writeDependencyGraph(graph);
@@ -199,7 +262,7 @@ export class MemoryEngine {
       version: 2,
       generatedAt: new Date().toISOString(),
       workspaceRoot: root,
-      modules: moduleRecords,
+      modules: this.moduleRecords,
     });
     const index = buildKnowledgeBaseIndex(root, this.options.memoryFolder);
     await this.storage.writeKnowledgeIndex(index);

@@ -9,13 +9,20 @@ import type {
   LanguageParser,
   ProjectMap,
   RouteDefinition,
+  ScanOptions,
   SymbolSummary,
   vscodeUriLike,
 } from "../types";
 import { log } from "../utils/logger";
+import { DEFAULT_EXTRA_EXCLUDE_GLOBS, matchesScanScope } from "../utils/globFilter";
 import { isSourceFile, normalizeFsPath, shouldIgnorePath } from "../utils/paths";
 import { buildFlowsFromRoutesAndGraph } from "../flow/flowHeuristics";
 import { analyzeFileWithBabel } from "./babelFileAnalyzer";
+import {
+  fileImportsExpressOrNest,
+  getReceiverNameFromPropertyAccess,
+  isLikelyHttpRouteCall,
+} from "./routeDetection";
 import type { TsMorphProjectService } from "./tsMorphProject";
 
 const EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"] as const;
@@ -26,16 +33,20 @@ export class DefaultJsTsParser implements LanguageParser {
 
   constructor(private readonly morph: TsMorphProjectService) {}
 
-  async scanProject(root: vscodeUriLike, maxFiles: number): Promise<ProjectMap> {
+  async scanProject(root: vscodeUriLike, scan: ScanOptions): Promise<ProjectMap> {
     const workspaceRoot = normalizeFsPath(root.fsPath);
     const pattern = "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}";
     const exclude = "**/{node_modules,.git,dist,build,out,.next,.nuxt,coverage,.turbo,.cache,.venv,venv}/**";
-    const uris = await vscode.workspace.findFiles(pattern, exclude, maxFiles);
+    const uris = await vscode.workspace.findFiles(pattern, exclude, scan.maxFiles);
+    const excludeGlobs = [...DEFAULT_EXTRA_EXCLUDE_GLOBS, ...scan.excludeGlobs];
     const files: string[] = [];
     const tsConfigs = new Set<string>();
     for (const u of uris) {
       const p = normalizeFsPath(u.fsPath);
       if (!isSourceFile(p) || shouldIgnorePath(p, workspaceRoot)) {
+        continue;
+      }
+      if (!matchesScanScope(p, workspaceRoot, scan.includeGlobs, excludeGlobs)) {
         continue;
       }
       files.push(p);
@@ -93,8 +104,9 @@ export class DefaultJsTsParser implements LanguageParser {
   async detectFlows(
     files: Record<string, FileAnalysis>,
     graph: DependencyGraphJson,
+    maxFlows: number,
   ): Promise<FlowDocument[]> {
-    return buildFlowsFromRoutesAndGraph(files, graph);
+    return buildFlowsFromRoutesAndGraph(files, graph, maxFlows);
   }
 }
 
@@ -202,21 +214,23 @@ function collectSymbols(sf: import("ts-morph").SourceFile): SymbolSummary[] {
 
 function detectExpressRoutes(sf: import("ts-morph").SourceFile): RouteDefinition[] {
   const routes: RouteDefinition[] = [];
+  const { express: fileImportsExpress } = fileImportsExpressOrNest(sf.getFullText());
   for (const call of sf.getDescendantsOfKind(SyntaxKind.CallExpression)) {
     const expr = call.getExpression();
     if (expr.getKind() !== SyntaxKind.PropertyAccessExpression) {
       continue;
     }
-    const prop = expr.asKindOrThrow(SyntaxKind.PropertyAccessExpression).getName().toUpperCase();
-    const http = new Set(["GET", "POST", "PUT", "DELETE", "PATCH", "ALL", "USE"]);
-    if (!http.has(prop)) {
-      continue;
-    }
+    const propAccess = expr.asKindOrThrow(SyntaxKind.PropertyAccessExpression);
+    const prop = propAccess.getName().toUpperCase();
+    const receiverName = getReceiverNameFromPropertyAccess(propAccess);
     const args = call.getArguments();
     const pathArg = args[0];
     let pathPattern = "";
     if (pathArg?.getKind() === SyntaxKind.StringLiteral) {
       pathPattern = pathArg.getText().slice(1, -1);
+    }
+    if (!isLikelyHttpRouteCall(receiverName, prop, pathPattern, fileImportsExpress)) {
+      continue;
     }
     const handler = args[1] ?? args[0];
     let handlerRef: string | undefined;
@@ -286,7 +300,7 @@ function joinNestPaths(base: string, sub: string): string {
 function inferSignals(text: string, imports: string[]): CodeSignals {
   const joined = `${text}\n${imports.join("\n")}`;
   const usesExpress = /from\s+["']express["']|require\(["']express["']\)/.test(joined);
-  const usesNest = /@nestjs\//.test(joined) || /@Controller/.test(joined);
+  const usesNest = /@nestjs\//.test(joined) || (/@Controller\s*\(/.test(joined) && /@nestjs/.test(joined));
   const usesReact = /from\s+["']react["']|require\(["']react["']\)/.test(joined);
   const databaseClients: string[] = [];
   if (/mongoose|mongodb|prisma|typeorm|sequelize|knex|drizzle-orm/i.test(joined)) {

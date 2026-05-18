@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import type { LanguageParser, ProjectMap } from "../types";
+import type { LanguageParser, ProjectMap, ScanOptions } from "../types";
 
 /**
  * Thin façade over {@link LanguageParser#scanProject} for testability.
@@ -7,7 +7,7 @@ import type { LanguageParser, ProjectMap } from "../types";
 export class CodebaseScanner {
   constructor(private readonly parser: LanguageParser) {}
 
-  scan(root: vscode.Uri, maxFiles: number): Promise<ProjectMap> {
-    return this.parser.scanProject({ fsPath: root.fsPath }, maxFiles);
+  scan(root: vscode.Uri, options: ScanOptions): Promise<ProjectMap> {
+    return this.parser.scanProject({ fsPath: root.fsPath }, options);
   }
 }
