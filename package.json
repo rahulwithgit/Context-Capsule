@@ -2,7 +2,7 @@
   "name": "context-capsule",
   "displayName": "Context Capsule — AI Codebase Memory",
   "description": "Persistent architectural memory: static AST analysis, dependency graphs, flows, and compressed AI context — no cloud AI required.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "hellbound",
   "license": "MIT",
   "repository": {
@@ -42,6 +42,14 @@
       {
         "command": "contextCapsule.analyzeCurrentModule",
         "title": "Context Capsule: Analyze Current Module"
+      },
+      {
+        "command": "contextCapsule.copyAiContext",
+        "title": "Context Capsule: Copy AI Context to Clipboard"
+      },
+      {
+        "command": "contextCapsule.writeCursorRules",
+        "title": "Context Capsule: Write Cursor Rules for Memory"
       }
     ],
     "configuration": {
@@ -66,6 +74,28 @@
           "type": "boolean",
           "default": true,
           "description": "Merge dependency-cruiser module graph with AST import graph when available."
+        },
+        "contextCapsule.includeGlobs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "If set, only index files matching these globs (relative to workspace). Example: [\"src/**\", \"contextCapsule/**\"]"
+        },
+        "contextCapsule.excludeGlobs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Extra globs to exclude (merged with built-in bench/vendor ignores)."
+        },
+        "contextCapsule.maxFlows": {
+          "type": "number",
+          "default": 250,
+          "description": "Maximum HTTP flows written to flows.json (ranked by signal)."
+        },
+        "contextCapsule.enableCallGraph": {
+          "type": "boolean",
+          "default": true,
+          "description": "Extract call edges between indexed TypeScript/JavaScript files."
         }
       }
     }
@@ -74,6 +104,7 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test test/*.test.mjs",
     "package": "vsce package"
   },
   "devDependencies": {

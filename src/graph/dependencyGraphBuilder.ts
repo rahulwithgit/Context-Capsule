@@ -9,6 +9,7 @@ export class DependencyGraphBuilder {
     workspaceRoot: string,
     files: Record<string, FileAnalysis>,
     useCruiser: boolean,
+    extraEdges: GraphEdge[] = [],
   ): Promise<DependencyGraphJson> {
     const root = normalizeFsPath(workspaceRoot);
     const moduleIdByPath: Record<string, string> = {};
@@ -67,6 +68,18 @@ export class DependencyGraphBuilder {
       }
     }
     for (const e of cruiser.edges) {
+      const fromMeta = moduleIdByPath[e.from];
+      const toMeta = moduleIdByPath[e.to];
+      edges.push({
+        ...e,
+        meta: {
+          ...e.meta,
+          ...(fromMeta ? { fromModuleId: fromMeta } : {}),
+          ...(toMeta ? { toModuleId: toMeta } : {}),
+        },
+      });
+    }
+    for (const e of extraEdges) {
       const fromMeta = moduleIdByPath[e.from];
       const toMeta = moduleIdByPath[e.to];
       edges.push({

@@ -239,9 +239,13 @@ export interface LanguageParser {
   readonly id: string;
   /** Supported file extensions including dot, e.g. ".ts" */
   readonly extensions: readonly string[];
-  scanProject(root: vscodeUriLike, maxFiles: number): Promise<ProjectMap>;
+  scanProject(root: vscodeUriLike, scan: ScanOptions): Promise<ProjectMap>;
   analyzeFile(absolutePath: string, projectMap: ProjectMap): Promise<FileAnalysis>;
-  detectFlows(files: Record<string, FileAnalysis>, graph: DependencyGraphJson): Promise<FlowDocument[]>;
+  detectFlows(
+    files: Record<string, FileAnalysis>,
+    graph: DependencyGraphJson,
+    maxFlows: number,
+  ): Promise<FlowDocument[]>;
 }
 
 /** Minimal URI shape to avoid importing vscode in types-only consumers */
@@ -254,9 +258,22 @@ export interface IndexState {
   dirtyPaths: Set<string>;
 }
 
+export interface ScanOptions {
+  maxFiles: number;
+  /** If non-empty, only files matching at least one glob (relative to workspace) are indexed. */
+  includeGlobs: string[];
+  excludeGlobs: string[];
+}
+
 export interface MemoryEngineOptions {
   memoryFolder: string;
   debounceMs: number;
   maxFilesPerScan: number;
   useDependencyCruiser: boolean;
+  includeGlobs: string[];
+  excludeGlobs: string[];
+  /** Cap flows.json size (keeps highest-signal routes). */
+  maxFlows: number;
+  /** Extract ts-morph call edges between indexed files. */
+  enableCallGraph: boolean;
 }
